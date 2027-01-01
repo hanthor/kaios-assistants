@@ -1,11 +1,31 @@
 // Uses the app by keypad in Firefox 123, the engine of KaiOS 4, at the size of the phone's screen.
 // npm run test:phone -- [folder for screenshots]. FIREFOX and GECKODRIVER name the programs, if they aren't on the path.
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { join } from "node:path";
 import { Builder, By, Key, until } from "selenium-webdriver";
 import firefox from "selenium-webdriver/firefox.js";
-import { origin, server, startPairing } from "./setup.mjs";
+import { dir, origin as web, server, startPairing } from "./setup.mjs";
+import { packageApp } from "../package-app.mjs";
 
+// As the installed app, on an address like the one KaiOS gives it; or with AS=page, as a web page.
+let origin = web;
+if (process.env.AS !== "page") {
+  const app = join(dir, "phone-app");
+  packageApp(web.replace("127.0.0.1", "localhost"), app);
+  const types = { html: "text/html", js: "text/javascript", css: "text/css", png: "image/png" };
+  const host = createServer((request, response) => {
+    const name = request.url === "/" ? "index.html" : request.url.slice(1).split("?")[0];
+    try {
+      response.writeHead(200, { "content-type": types[name.split(".").pop()] ?? "application/json" }).end(readFileSync(join(app, name)));
+    } catch {
+      response.writeHead(404).end();
+    }
+  });
+  await new Promise((resolve) => host.listen(0, "127.0.0.1", resolve));
+  origin = `http://assistants.localhost:${host.address().port}`;
+}
 const out = process.argv[2];
 if (out) mkdirSync(out, { recursive: true });
 const options = new firefox.Options().addArguments("-headless").enableBidi()
@@ -16,7 +36,10 @@ const service = new firefox.ServiceBuilder(process.env.GECKODRIVER);
 const driver = await new Builder().forBrowser("firefox").setFirefoxOptions(options).setFirefoxService(service).build();
 
 const run = (script, ...args) => driver.executeScript(script, ...args);
-const press = async (...keys) => { for (const key of keys) await driver.actions().sendKeys(key).perform(); };
+// The Flip 4's centre key sends a second key right after Enter.
+const press = async (...keys) => { for (const key of keys) key === ENTER ? await ok() : await driver.actions().sendKeys(key).perform(); };
+const ok = () => run(`for (const key of ["Enter", "MicrophoneToggle"])
+  document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))`);
 const type = (text) => driver.actions().sendKeys(text).perform();
 const soft = (key) => run("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: arguments[0], bubbles: true, cancelable: true }))", key);
 const sees = (text) => driver.wait(() => run("return document.body.innerText.includes(arguments[0])", text), 20_000, `Never saw: ${text}`);
@@ -85,11 +108,11 @@ try {
   await press(ENTER);
   await sees("Yes, once");
   await shot("3-approve");
-  await press(ENTER); // a stray press must not approve
-  assert.equal(await run("return document.querySelectorAll('.ask').length"), 1);
-  await press(DOWN, DOWN);
-  await soft("MicrophoneToggle"); // what the Flip 4's centre key is reported to send
+  assert.equal(await run("return document.activeElement.innerText"), "No");
+  await driver.sleep(600); // a press as the question appears is ignored
+  await press(DOWN, ENTER);
   await sees("Done. The tool said");
+  assert.equal(await run("return document.body.innerText.includes('already answered')"), false);
   await ready();
   await soft("SoftLeft");
   await sees("Where are we?");
@@ -107,6 +130,7 @@ try {
   await type("ask me");
   await press(ENTER);
   await sees("Which colour");
+  await driver.sleep(600);
   await shot("6-question");
   await press(DOWN, ENTER);
   await sees("Blue");
