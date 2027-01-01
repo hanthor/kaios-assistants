@@ -14,10 +14,14 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+// The installed app is told its server's address when it is packaged, and keeps its own secret, since a cookie would
+// not go from the app to the server. As a web page it has neither: the server is where the page came from.
+const server = document.querySelector("meta[name=server]").content;
+
 async function api(path, input, signal) {
-  const response = await fetch(`/api/${path}`, input === undefined ? { signal } : {
-    method: "POST", signal, body: JSON.stringify(input), headers: { "content-type": "application/json", "x-flip": "1" },
-  });
+  const secret = server && localStorage.getItem("secret");
+  const headers = { ...(input !== undefined && { "content-type": "application/json", "x-flip": "1" }), ...(secret && { authorization: `Bearer ${secret}` }) };
+  const response = await fetch(`${server}/api/${path}`, { signal, headers, ...(input !== undefined && { method: "POST", body: JSON.stringify(input) }) });
   const answer = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(answer.error || `Error ${response.status}`), { status: response.status });
   return answer;
@@ -119,7 +123,8 @@ function showPair() {
   setKeys({
     ok: ["Pair", async () => {
       try {
-        await api("pair", { code: code.value });
+        const { secret } = await api("pair", { code: code.value, app: Boolean(server) });
+        if (secret) localStorage.setItem("secret", secret);
         route();
       } catch (error) {
         note.replaceWith(problem(error));
@@ -147,9 +152,16 @@ function alertNote(text) {
   main.scrollTop = 0;
 }
 
+/** In the phone's browser, which an installed app has to ask for. */
+function openSite(url) {
+  if (!server) location.href = url;
+  else if (window.WebActivity) new WebActivity("view", { type: "url", url }).start().catch((error) => alertNote(`The browser didn't open: ${error}`));
+  else window.open(url);
+}
+
 function showSites() {
   const link = (name, url, detail) => {
-    const node = row(name, detail, () => { location.href = url; });
+    const node = row(name, detail, () => openSite(url));
     return node;
   };
   screen("Their websites", "",

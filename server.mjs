@@ -15,6 +15,8 @@ const FILES = {
   "/icon-112.png": ["icon-112.png", "image/png"],
 };
 const COOKIE = "phone";
+// Where KaiOS runs the installed app. A port is only there in the tests.
+const APP = /^http:\/\/assistants\.localhost(:\d+)?$/;
 
 class Refused extends Error {
   constructor(status, message) {
@@ -53,15 +55,18 @@ async function api(request, url, response) {
   const [, , kind, id, action] = url.pathname.split("/");
 
   if (kind === "pair" && method === "POST") {
-    const token = auth.pair(String((await body(request)).code ?? "").replace(/\D/g, ""));
+    const input = await body(request);
+    const token = auth.pair(String(input.code ?? "").replace(/\D/g, ""));
     if (!token) throw new Refused(403, "Wrong or expired code");
+    // The installed app keeps the secret itself. A web page never gets to see it.
+    if (input.app === true && APP.test(request.headers.origin ?? "")) return { secret: token };
     const local = /^(localhost|127\.0\.0\.1)(:|$)/.test(request.headers.host ?? "");
     response.setHeader("set-cookie",
       `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=34560000${local ? "" : "; Secure"}`);
     return { ok: true };
   }
 
-  const phone = auth.phone(cookie(request));
+  const phone = auth.phone(request.headers.authorization?.replace(/^Bearer /, "") ?? cookie(request));
   if (!phone) throw new Refused(401, "Pair this phone first");
   const mayCode = code.enabled && phone.code;
 
@@ -131,6 +136,13 @@ export const server = createServer(async (request, response) => {
   response.setHeader("referrer-policy", "no-referrer");
   try {
     if (url.pathname.startsWith("/api/")) {
+      response.setHeader("vary", "origin");
+      if (APP.test(request.headers.origin ?? "")) {
+        response.setHeader("access-control-allow-origin", request.headers.origin);
+        response.setHeader("access-control-allow-headers", "authorization, content-type, x-flip");
+        response.setHeader("access-control-max-age", "86400");
+        if (request.method === "OPTIONS") return response.writeHead(204).end();
+      }
       const answer = await api(request, url, response);
       response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
       response.end(JSON.stringify(answer));

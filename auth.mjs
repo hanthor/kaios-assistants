@@ -48,6 +48,7 @@ export function pair(digits) {
   return token;
 }
 
+/** Who is calling, or null. */
 export function phone(token) {
   return token ? read().phones.find((phone) => phone.hash === hash(token)) ?? null : null;
 }

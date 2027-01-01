@@ -47,6 +47,17 @@ test("another website can't act in the phone's name", async () => {
   assert.equal(response.status, 403);
 });
 
+test("only the installed app is handed its secret, and it works without a cookie", async () => {
+  const app = { origin: "http://assistants.localhost" };
+  const page = await call("pair", { input: { code: startPairing("alex", true), app: true }, headers: { origin: "https://elsewhere.example" } });
+  assert.equal(page.secret, undefined);
+  const { secret } = await call("pair", { input: { code: startPairing("alex", true), app: true }, headers: app });
+  assert.equal((await call("home", { headers: { authorization: `Bearer ${secret}` } })).status, 200);
+  const ask = (from) => fetch(`${origin}/api/home`, { method: "OPTIONS", headers: { origin: from } });
+  assert.equal((await ask(app.origin)).headers.get("access-control-allow-origin"), app.origin);
+  assert.equal((await ask("http://assistants.localhost.example")).headers.get("access-control-allow-origin"), null);
+});
+
 test("each assistant answers, with its own key, and remembers the chat", async () => {
   const cookie = await pair("alex", true);
   for (const assistant of ["claude", "gemini", "chatgpt", "muse"]) {

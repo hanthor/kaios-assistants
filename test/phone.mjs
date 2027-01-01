@@ -1,11 +1,31 @@
 // Uses the app by keypad in Firefox 123, the engine of KaiOS 4, at the size of the phone's screen.
 // npm run test:phone -- [folder for screenshots]. FIREFOX and GECKODRIVER name the programs, if they aren't on the path.
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { join } from "node:path";
 import { Builder, By, Key, until } from "selenium-webdriver";
 import firefox from "selenium-webdriver/firefox.js";
-import { origin, server, startPairing } from "./setup.mjs";
+import { dir, origin as web, server, startPairing } from "./setup.mjs";
+import { packageApp } from "../package-app.mjs";
 
+// As the installed app, on an address like the one KaiOS gives it; or with AS=page, as a web page.
+let origin = web;
+if (process.env.AS !== "page") {
+  const app = join(dir, "phone-app");
+  packageApp(web.replace("127.0.0.1", "localhost"), app);
+  const types = { html: "text/html", js: "text/javascript", css: "text/css", png: "image/png" };
+  const host = createServer((request, response) => {
+    const name = request.url === "/" ? "index.html" : request.url.slice(1).split("?")[0];
+    try {
+      response.writeHead(200, { "content-type": types[name.split(".").pop()] ?? "application/json" }).end(readFileSync(join(app, name)));
+    } catch {
+      response.writeHead(404).end();
+    }
+  });
+  await new Promise((resolve) => host.listen(0, "127.0.0.1", resolve));
+  origin = `http://assistants.localhost:${host.address().port}`;
+}
 const out = process.argv[2];
 if (out) mkdirSync(out, { recursive: true });
 const options = new firefox.Options().addArguments("-headless").enableBidi()
