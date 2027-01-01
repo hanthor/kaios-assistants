@@ -36,7 +36,10 @@ const service = new firefox.ServiceBuilder(process.env.GECKODRIVER);
 const driver = await new Builder().forBrowser("firefox").setFirefoxOptions(options).setFirefoxService(service).build();
 
 const run = (script, ...args) => driver.executeScript(script, ...args);
-const press = async (...keys) => { for (const key of keys) await driver.actions().sendKeys(key).perform(); };
+// The Flip 4's centre key sends a second key right after Enter.
+const press = async (...keys) => { for (const key of keys) key === ENTER ? await ok() : await driver.actions().sendKeys(key).perform(); };
+const ok = () => run(`for (const key of ["Enter", "MicrophoneToggle"])
+  document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))`);
 const type = (text) => driver.actions().sendKeys(text).perform();
 const soft = (key) => run("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: arguments[0], bubbles: true, cancelable: true }))", key);
 const sees = (text) => driver.wait(() => run("return document.body.innerText.includes(arguments[0])", text), 20_000, `Never saw: ${text}`);
@@ -105,11 +108,11 @@ try {
   await press(ENTER);
   await sees("Yes, once");
   await shot("3-approve");
-  await press(ENTER); // a stray press must not approve
-  assert.equal(await run("return document.querySelectorAll('.ask').length"), 1);
-  await press(DOWN, DOWN);
-  await soft("MicrophoneToggle"); // what the Flip 4's centre key is reported to send
+  assert.equal(await run("return document.activeElement.innerText"), "No");
+  await driver.sleep(600); // a press as the question appears is ignored
+  await press(DOWN, ENTER);
   await sees("Done. The tool said");
+  assert.equal(await run("return document.body.innerText.includes('already answered')"), false);
   await ready();
   await soft("SoftLeft");
   await sees("Where are we?");
@@ -127,6 +130,7 @@ try {
   await type("ask me");
   await press(ENTER);
   await sees("Which colour");
+  await driver.sleep(600);
   await shot("6-question");
   await press(DOWN, ENTER);
   await sees("Blue");

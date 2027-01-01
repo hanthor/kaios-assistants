@@ -57,7 +57,11 @@ function screen(title, theme, ...children) {
 const problem = (error) => el("p", { className: "note error" },
   error instanceof TypeError ? "Can't reach your server. Check the connection." : error.message);
 
-// Keys. Some TCL Flip 4s are reported to send MicrophoneToggle for the centre key.
+// Keys. One press of the TCL Flip 4's centre key sends Enter, and MicrophoneToggle about 8 ms later.
+const OK = ["Enter", "MicrophoneToggle"];
+let okKey = "";
+let okAt = -Infinity;
+let askedAt = -Infinity; // when a question last appeared
 
 document.addEventListener("keydown", (event) => {
   const { key } = event;
@@ -82,8 +86,12 @@ document.addEventListener("keydown", (event) => {
     press("left");
   } else if (key === "SoftRight" || key === "F2") {
     press("right");
-  } else if (key === "Enter" || key === "MicrophoneToggle") {
-    if (event.repeat) return event.preventDefault();
+  } else if (OK.includes(key)) {
+    const now = performance.now();
+    const echo = key !== okKey && now - okAt < 150;
+    if (!echo) [okKey, okAt] = [key, now];
+    // A press that was meant for what was on the screen before must not answer a question that just appeared.
+    if (event.repeat || echo || now - askedAt < 500) return event.preventDefault();
     if (menu || (at.matches(".row") && !field)) at.matches(".row") && at.click();
     else press("ok");
   } else if (key === "Escape" || key === "GoBack" || (key === "Backspace" && !field?.value)) {
@@ -116,7 +124,7 @@ function closeMenu() {
 // Screens
 
 function showPair() {
-  const code = el("input", { id: "pair", inputMode: "numeric", autocomplete: "off", maxLength: 9 });
+  const code = el("input", { id: "pair", type: "tel", autocomplete: "off", maxLength: 9 });
   const note = el("p", { className: "note" }, "Type the 8 digits that \u201cnpm run pair\u201d shows on your computer.");
   screen("Pair this phone", "", note, el("div", { className: "pad" }, code));
   code.focus();
@@ -318,7 +326,12 @@ async function showConversation(kind, id) {
       if (answer.ask) {
         const panel = el("div", { className: "ask" });
         main.append(panel);
-        drawAsk(panel, answer.ask, (input) => act("answer", { ask: answer.ask.id, ...input }));
+        let answering = false; // once, however often OK is pressed while the answer is on its way
+        drawAsk(panel, answer.ask, async (input) => {
+          if (answering) return;
+          answering = true;
+          if (!await act("answer", { ask: answer.ask.id, ...input })) answering = false;
+        });
       } else {
         box.focus();
       }
@@ -348,15 +361,17 @@ async function showConversation(kind, id) {
   }
 }
 
-/** A permission or a question from Claude Code. It opens on the choice that changes nothing. */
+/** A permission or a question from Claude Code. */
 function drawAsk(panel, ask, answer) {
+  askedAt = performance.now();
   if (!ask.questions) {
     const text = el("pre", { tabIndex: 0 }, ask.detail);
     panel.append(el("p", {}, ask.title), text,
       row("No", "", () => answer({ choice: "deny" })),
       row("Yes, once", "", () => answer({ choice: "allow" })),
       ask.always ? row("Yes, and stop asking this turn", "", () => answer({ choice: "always" })) : "");
-    text.focus();
+    // It opens on No, one step from Yes, unless there is more to read than fits.
+    (text.scrollHeight > text.clientHeight + 1 ? text : panel.querySelector(".row")).focus();
     return;
   }
   const answers = {};

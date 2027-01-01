@@ -4,7 +4,7 @@ One app with Claude Code, Claude, Gemini, ChatGPT, Grok and Muse, made for a 240
 
 ![The app's screens, with made-up chats](docs/screens.png)
 
-It is tested in Firefox 123, the engine of KaiOS 4, at the phone's size, with real Claude Code and pretend model replies. **It has not been tried on a KaiOS phone or with real API keys yet.** If you try it, please open an issue and say which phone you used.
+It is tested in Firefox 123, the engine of KaiOS 4, at the phone's size, with real Claude Code and pretend model replies. The installed app and a real Claude Code session also worked on a rooted TCL Flip 4 (KaiOS 4). **The other assistants have not been tried with real API keys yet.** If you try it, please open an issue and say which phone you used.
 
 This is not made or endorsed by Anthropic, Google, OpenAI, xAI or Meta. You use your own accounts and keys.
 
