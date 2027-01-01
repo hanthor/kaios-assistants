@@ -1,0 +1,12 @@
+{
+  "name": "Assistants",
+  "short_name": "Assistants",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#1c1b1a",
+  "background_color": "#ffffff",
+  "icons": [
+    { "src": "/icon-56.png", "sizes": "56x56", "type": "image/png" },
+    { "src": "/icon-112.png", "sizes": "112x112", "type": "image/png" }
+  ]
+}
