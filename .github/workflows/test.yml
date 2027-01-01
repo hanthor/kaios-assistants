@@ -24,7 +24,7 @@ jobs:
           curl -fsSO https://conda.anaconda.org/conda-forge/linux-64/micromamba-2.10.0-1.tar.bz2
           echo "ac4e93e4e20c41525042e7c789efc6a3a615a954dfed52afebe83ddafe4199ad  micromamba-2.10.0-1.tar.bz2" | sha256sum -c
           tar xjf micromamba-2.10.0-1.tar.bz2 bin/micromamba
-          bin/micromamba create -y -q -r mamba -p kaios4 -c conda-forge firefox=123.0 geckodriver=0.34.0
+          bin/micromamba create -y -q -r "$PWD/mamba" -p "$PWD/kaios4" -c conda-forge firefox=123.0 geckodriver=0.34.0
       - run: npm run test:phone -- shots
         env:
           FIREFOX: ${{ runner.temp }}/kaios4/bin/firefox
